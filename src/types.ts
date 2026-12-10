@@ -24,6 +24,7 @@ export type TranslationTaskData = {
   enhanceCompatibility: boolean;
   richTextTranslate: boolean;
   autoExtractGlossary: boolean;
+  skipReferences?: boolean;
   primaryFontFamily: string;
   layoutModel: string;
   layoutAddress: string;

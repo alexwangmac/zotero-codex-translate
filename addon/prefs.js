@@ -13,6 +13,7 @@ pref("autoTranslate", false);
 pref("autoOpenPDF", true);
 pref("ocrWorkaround", "auto");
 pref("autoExtractGlossary", false);
+pref("skipReferences", false);
 pref("richTextTranslate", true);
 pref("primaryFontFamily", "none");
 pref("dualMode", "lort");

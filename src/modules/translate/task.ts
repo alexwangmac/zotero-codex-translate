@@ -72,6 +72,8 @@ async function addTasksToQueueFromTasks(tasksToQueue: TranslationTaskData[]) {
     task.serviceTier = confirmResult.data?.serviceTier ?? task.serviceTier;
     task.autoExtractGlossary =
       confirmResult.data?.autoExtractGlossary ?? task.autoExtractGlossary;
+    task.skipReferences =
+      confirmResult.data?.skipReferences ?? task.skipReferences;
     task.targetLanguage = confirmResult.data?.targetLanguage ?? targetLanguage;
   }
   addon.data.task.translationGlobalQueue.push(...accepted);
@@ -278,6 +280,7 @@ async function createTranslationTask(
     enhanceCompatibility: getPref("enhanceCompatibility"),
     ocrWorkaround: getPref("ocrWorkaround"),
     autoExtractGlossary: getPref("autoExtractGlossary"),
+    skipReferences: getPref("skipReferences"),
     richTextTranslate: getPref("richTextTranslate"),
     primaryFontFamily: getPref("primaryFontFamily"),
     layoutModel: getPref("layoutModel"),

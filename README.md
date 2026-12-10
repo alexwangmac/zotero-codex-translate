@@ -2,7 +2,7 @@
 
 在 **Zotero** 里用本机 **Codex CLI** 翻译整篇 PDF 论文。默认每页左侧是原文，右侧是简体中文。每个任务都可以单独选择模型、推理强度和速度，完成后直接在 Zotero 阅读双语附件。
 
-[**下载 Zotero 安装包（XPI）**](https://github.com/Cennyk-learner/zotero-codex-translate/releases/latest/download/zotero-codex-translate.xpi) · [版本与对应源码](https://github.com/Cennyk-learner/zotero-codex-translate/releases) · [English guide](README.en.md)
+[构建本分支的 XPI](CONTRIBUTING.md) · [上游发布版](https://github.com/Cennyk-learner/zotero-codex-translate/releases) · [English guide](README.en.md)
 
 ![双语 PDF 的真实输出。左侧为英文自行车短文，右侧为同一段文字的简体中文译文。](docs/example/bilingual-preview.png)
 
@@ -10,7 +10,7 @@ _图中是自制示例经插件翻译后的实际 PDF 局部。你可以用这�
 
 ## 安装
 
-1. 下载上方的 **XPI**。打开 Zotero 的 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件**，选中下载的文件。
+1. 构建本分支的 **XPI**。打开 Zotero 的 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件**，选中下载的文件。
 2. 在同一台电脑上安装 **Codex CLI** 和 **uv**，按 Codex 的提示登录。已有这两项工具的人可以直接打开插件设置。[Codex CLI 安装与登录](https://developers.openai.com/codex/cli/) · [uv 安装](https://docs.astral.sh/uv/getting-started/installation/)
 3. 打开 **设置 → 双语论文翻译**。选好模型和推理强度后，点击 **测试所选模型**。看到版本信息和一小段译文，就可以开始翻译论文。
 
@@ -22,11 +22,13 @@ _图中是自制示例经插件翻译后的实际 PDF 局部。你可以用这�
 2. 在确认窗口选择 **简体中文 → 双语模式**，再选择 **Codex 模型**、**推理强度**和**速度模式**，点击 **确认**。选择 **跟随本机 Codex** 可沿用 CLI 的相应配置。
 3. 翻译完成后，Zotero 默认打开新的双语附件。原 PDF 上的批注仍可在原附件中查看。中途关闭了任务窗口，可以通过 **查看 → 查看 Codex 翻译任务** 找回进度和结果。
 
+在翻译确认框勾选 **跳过参考文献及后续内容** 可只翻译正文。插件在本地识别 References、Bibliography 或参考文献等标题及其后的引用条目。未能可靠识别时会保留全文。设置页可以指定后续任务的默认选择。
+
 | 我想要的效果             | 在哪里设置                                                                        |
 | ------------------------ | --------------------------------------------------------------------------------- |
 | 左边原文、右边中文       | 默认值。在设置的「双语对照显示方式」中也可交换左右，或改成逐页交替                |
 | 同时保存双语版和纯中文版 | 确认窗口的「翻译模式」选择「双语模式 & 译文模式」                                 |
-| 手输自己的模型 ID        | 模型下拉框选择手动输入项。已识别模型会显示其支持的推理强度                        |
+| 手输自己的模型 ID        | 点当前模型名称展开列表，选择「手动输入模型 ID」。推理强度和速度可直接点选         |
 | 快速翻译或查看任务       | Windows / Linux 用 `Ctrl+Shift+B` 翻译，`Ctrl+Shift+H` 查看任务。macOS 使用 `Cmd` |
 
 ## 常见问题

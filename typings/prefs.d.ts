@@ -21,6 +21,7 @@ declare namespace _ZoteroTypes {
       "autoOpenPDF": boolean;
       "ocrWorkaround": string;
       "autoExtractGlossary": boolean;
+      "skipReferences": boolean;
       "richTextTranslate": boolean;
       "primaryFontFamily": string;
       "dualMode": string;

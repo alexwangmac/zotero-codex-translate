@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import unicodedata
 import os
 from pathlib import Path
 import re
@@ -257,6 +258,116 @@ def layout_options(settings):
                 custom_system_prompt=settings.get("customSystemPrompt") or None)
 
 
+REFERENCE_HEADING = re.compile(
+    r"(?:(?:section\s+)?(?:\d+(?:\.\d+)*|[ivxlcdm]+)[.)、:]?\s*)?"
+    r"(?:references|bibliography|参考文献|參考文獻)\s*[:.]?", re.IGNORECASE
+)
+CITATION_START = re.compile(r"^\s*(?:\[\s*\d+\s*\]|\d+[.)]\s+)")
+CITATION_DETAILS = re.compile(r"\b(?:18|19|20)\d{2}[a-z]?\b|\bdoi\s*:|doi\.org/|arxiv\s*:", re.I)
+
+
+def normalized_line(text):
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+def reference_cut(page, document):
+    import pymupdf
+
+    # Preserve line geometry without expanding embedded images into large byte strings.
+    lines = [(pymupdf.Rect(line["bbox"]), normalized_line("".join(s["text"] for s in line["spans"])))
+             for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
+             for line in block.get("lines", [])]
+    if any(text.casefold() in {"contents", "table of contents", "目录", "目次", "目錄"} for _, text in lines):
+        return None
+    bounds = page.rect * page.derotation_matrix
+    mid = (bounds.x0 + bounds.x1) / 2
+    for box, text in lines:
+        if not REFERENCE_HEADING.fullmatch(text.replace(" ", "") if "文" in text else text):
+            continue
+        # A link on a standalone contents entry, or its separately positioned page number.
+        if any(link.get("kind") == pymupdf.LINK_GOTO and (link["from"] * page.derotation_matrix).intersects(box)
+               for link in page.get_links()):
+            continue
+        if any(r.x0 >= box.x1 and abs(r.y0 - box.y0) < 2 and re.fullmatch(r"\.?[.\s…]*[\divxlc]+", t, re.I)
+               for r, t in lines):
+            continue
+        paragraphs = [(r, t) for r, t in lines if t and len(t) > 20]
+        # Detect parallel text columns from lines that lie entirely on each side of the gutter.
+        left = [r for r, t in paragraphs if r.x1 < mid and r.x0 < mid - .2 * bounds.width]
+        right = [r for r, t in paragraphs if r.x0 > mid and r.x1 > mid + .2 * bounds.width]
+        columns = (len(left) >= 2 and len(right) >= 2 and
+                   any(a.y0 < b.y1 and b.y0 < a.y1 for a in left for b in right))
+        heading_in_right = columns and box.x0 >= mid
+        if heading_in_right:
+            region = pymupdf.Rect(mid, box.y0, bounds.x1, bounds.y1)
+            cuts = [region]
+        elif columns and box.x1 < mid:
+            region = pymupdf.Rect(bounds.x0, box.y0, mid, bounds.y1)
+            cuts = [region, pymupdf.Rect(mid, bounds.y0, bounds.x1, bounds.y1)]
+        else:
+            region = pymupdf.Rect(bounds.x0, box.y0, bounds.x1, bounds.y1)
+            cuts = [region]
+        # Separate spans on the same baseline may be a table label or part of an inline sentence.
+        if any(t != text and t and region.x0 <= r.x0 < region.x1 and abs(r.y0 - box.y0) < 2
+               and not re.fullmatch(r"[\d.ivxlcdm)]+", t, re.I) for r, t in lines):
+            continue
+        following = [t for r, t in lines if t and r.y0 >= box.y1 - 1 and region.contains((r.x0, r.y0))]
+        if len(following) < 6 and page.number + 1 < len(document):
+            following.extend(document[page.number + 1].get_text().splitlines()[:12])
+        sample = following[:18]
+        if not (any(CITATION_START.match(t) for t in sample) or
+                any(CITATION_DETAILS.search(t) for t in sample)):
+            continue
+
+        # A running title and a folio alone should not produce a nearly empty final page.
+        previous_header = set()
+        if page.number:
+            prev = document[page.number - 1]
+            previous_header = {normalized_line(t) for t in
+                               prev.get_text(clip=pymupdf.Rect(bounds.x0, bounds.y0, bounds.x1,
+                                                              bounds.y0 + .14 * bounds.height)).splitlines()}
+        preceding = [r for r, t in lines if t and t != text and not any(c.intersects(r) for c in cuts)
+                     and not (r.y1 < .14 * bounds.height and t in previous_header)
+                     and not (abs(r.y0 - box.y0) < 3 and re.fullmatch(r"[\d.ivxlcdm)]+", t, re.I))
+                     and not (t.isdigit() and (r.y1 < .15 * bounds.height or r.y0 > .85 * bounds.height))]
+        if not preceding and not heading_in_right:
+            # Keep a figure above the heading even when the figure contains no selectable text.
+            preceding = [im["bbox"] for im in page.get_image_info() if im["bbox"][3] <= box.y0
+                         and im["bbox"][3] - im["bbox"][1] > 24]
+            if not preceding:
+                preceding = [d["rect"] for d in page.get_drawings() if d["rect"].y1 <= box.y0
+                             and d["rect"].height > 24]
+        if preceding:
+            return cuts
+        if page.number:
+            return []
+    return None
+
+
+def body_before_references(source, directory):
+    """Write only the body when a reference section can be identified confidently."""
+    import pymupdf
+
+    with pymupdf.open(source) as document:
+        for page in document:
+            cuts = reference_cut(page, document)
+            if cuts is None:
+                continue
+            with pymupdf.open() as body:
+                last_page = page.number if cuts else page.number - 1
+                body.insert_pdf(document, to_page=last_page)
+                if cuts:
+                    last = body[-1]
+                    for area in cuts:
+                        last.add_redact_annot(area, fill=False)
+                    # Actual redaction removes the text from the model input. A crop box only hides it.
+                    last.apply_redactions()
+                target = Path(directory) / "body.pdf"
+                body.save(target, garbage=4, deflate=True)
+                return target
+    return source
+
+
 def check_engine():
     from importlib.metadata import PackageNotFoundError, version
     try:
@@ -268,6 +379,16 @@ def check_engine():
 
 
 async def translate(folder, settings):
+    source = Path(settings["attachmentPath"])
+    if not source.is_file():
+        raise FileNotFoundError(f"Source PDF is unavailable: {source}")
+    with tempfile.TemporaryDirectory(prefix="zotero-pdf-body-", dir=folder) as directory:
+        if settings.get("skipReferences") is True:
+            source = body_before_references(source, directory)
+        await translate_source(folder, settings, source)
+
+
+async def translate_source(folder, settings, source):
     check_engine()
     from babeldoc.format.pdf.high_level import async_translate
     from babeldoc.format.pdf.translation_config import TranslationConfig
@@ -275,9 +396,6 @@ async def translate(folder, settings):
 
     status = folder / "status.json"
     write_json(status, {"state": "running", "stage": "Parse Page Layout", "progress": 0})
-    source = Path(settings["attachmentPath"])
-    if not source.is_file():
-        raise FileNotFoundError(f"Source PDF is unavailable: {source}")
     translator = translator_for(settings, folder.name)
     output = folder / "output"
     output.mkdir(exist_ok=True)
@@ -309,7 +427,8 @@ async def translate(folder, settings):
                 published = output / (key + ".pdf")
                 os.replace(path, published)
                 files[key] = published.name
-            write_json(status, {"state": "ready", "stage": "completed", "progress": 100, "files": files})
+            write_json(status, {"state": "ready", "stage": "completed", "progress": 100, "files": files,
+                                "skipReferences": settings.get("skipReferences") is True})
             return
         if kind.startswith("progress_"):
             write_json(status, {"state": "running", "stage": event["stage"],
@@ -341,7 +460,8 @@ def main():
                 return
             if path.is_file():
                 last = json.loads(path.read_text(encoding="utf-8"))
-                if last.get("state") == "ready" and last.get("files") and all(
+                same_scope = last.get("skipReferences", False) == (settings.get("skipReferences") is True)
+                if same_scope and last.get("state") == "ready" and last.get("files") and all(
                     (folder / "output" / name).is_file() for name in last["files"].values()
                 ):
                     return

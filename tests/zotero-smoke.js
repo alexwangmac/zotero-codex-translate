@@ -74,62 +74,86 @@ async function runSmoke() {
         () => prefs.document.getElementById("codexpdf-codex-model"),
         "preferences model control",
       );
-      custom.value = "@custom";
-      custom.dispatchEvent(new prefs.Event("command", { bubbles: true }));
-      const field = prefs.document.querySelector(
-        "#codexpdf-model-controls input",
-      );
-      field.value = config.model;
-      field.dispatchEvent(new prefs.Event("input", { bubbles: true }));
-      const strength = prefs.document.getElementById("codexpdf-codex-effort");
-      strength.value = "medium";
-      strength.dispatchEvent(new prefs.Event("command", { bubbles: true }));
-      if (
-        Zotero.Prefs.get("extensions.zotero.codexpdf.reasoningEffort", true) !==
-        "medium"
-      )
-        throw Error("Preferences did not persist the effort");
-      const speed = prefs.document.getElementById("codexpdf-codex-speed");
-      if (speed.value !== "@default") throw Error("Unexpected initial speed");
-      speed.value = "default";
-      speed.dispatchEvent(new prefs.Event("command", { bubbles: true }));
-      if (
-        Zotero.Prefs.get("extensions.zotero.codexpdf.serviceTier", true) !==
-        "default"
-      )
-        throw Error("Preferences did not persist Standard speed");
-      log.preferences = true;
-      const parallel = prefs.document.getElementById(
-        "codexpdf-request-concurrency",
-      );
-      if (!parallel || parallel.valueAsNumber !== 4)
-        throw Error("Missing default concurrency");
-      parallel.value = "3";
-      parallel.dispatchEvent(new prefs.Event("change", { bubbles: true }));
-      if (
-        Zotero.Prefs.get(
-          "extensions.zotero.codexpdf.requestConcurrency",
-          true,
-        ) !== 3
-      )
-        throw Error("Concurrency preference was not saved as a number");
-      const installed = await AddonManager.getAddonByID(pane.pluginID);
-      const launch = Zotero.launchURL;
-      try {
-        Zotero.launchURL = (url) => {
-          log.sourceLink = url;
-        };
-        prefs.document
-          .getElementById("codexpdf-source")
-          .dispatchEvent(new prefs.Event("command", { bubbles: true }));
-      } finally {
-        Zotero.launchURL = launch;
+      function checkSelectors(doc) {
+        for (const key of ["model", "effort", "speed"]) {
+          const control = doc.getElementById("codexpdf-codex-" + key);
+          if (
+            control?.localName !== "select" ||
+            control.options.length < 2 ||
+            !control.selectedOptions[0]?.textContent.trim() ||
+            !control.getBoundingClientRect().width ||
+            !control.getBoundingClientRect().height
+          )
+            throw Error("Empty or collapsed " + key + " selector");
+        }
       }
-      if (
-        log.sourceLink !==
-        installed.homepageURL + "/tree/v" + installed.version
-      )
-        throw Error("The source link does not match the installed version");
+      checkSelectors(prefs.document);
+      if (config.uiOnly) {
+        // Seed the starting state; the confirmation choices below use Gecko input events.
+        pref("translateModel", "");
+        pref("reasoningEffort", "medium");
+        pref("serviceTier", "default");
+        pref("requestConcurrency", 3);
+      } else {
+        custom.value = "@custom";
+        custom.dispatchEvent(new prefs.Event("change", { bubbles: true }));
+        const field = prefs.document.querySelector(
+          "#codexpdf-model-controls input",
+        );
+        field.value = config.model;
+        field.dispatchEvent(new prefs.Event("input", { bubbles: true }));
+        const strength = prefs.document.getElementById("codexpdf-codex-effort");
+        strength.value = "medium";
+        strength.dispatchEvent(new prefs.Event("change", { bubbles: true }));
+        if (
+          Zotero.Prefs.get(
+            "extensions.zotero.codexpdf.reasoningEffort",
+            true,
+          ) !== "medium"
+        )
+          throw Error("Preferences did not persist the effort");
+        const speed = prefs.document.getElementById("codexpdf-codex-speed");
+        if (speed.value !== "@default") throw Error("Unexpected initial speed");
+        speed.value = "default";
+        speed.dispatchEvent(new prefs.Event("change", { bubbles: true }));
+        if (
+          Zotero.Prefs.get("extensions.zotero.codexpdf.serviceTier", true) !==
+          "default"
+        )
+          throw Error("Preferences did not persist Standard speed");
+        log.preferences = true;
+        const parallel = prefs.document.getElementById(
+          "codexpdf-request-concurrency",
+        );
+        if (!parallel || parallel.valueAsNumber !== 4)
+          throw Error("Missing default concurrency");
+        parallel.value = "3";
+        parallel.dispatchEvent(new prefs.Event("change", { bubbles: true }));
+        if (
+          Zotero.Prefs.get(
+            "extensions.zotero.codexpdf.requestConcurrency",
+            true,
+          ) !== 3
+        )
+          throw Error("Concurrency preference was not saved as a number");
+        const installed = await AddonManager.getAddonByID(pane.pluginID);
+        const launch = Zotero.launchURL;
+        try {
+          Zotero.launchURL = (url) => {
+            log.sourceLink = url;
+          };
+          prefs.document
+            .getElementById("codexpdf-source")
+            .dispatchEvent(new prefs.Event("command", { bubbles: true }));
+        } finally {
+          Zotero.launchURL = launch;
+        }
+        if (
+          log.sourceLink !==
+          installed.homepageURL + "/tree/v" + installed.version
+        )
+          throw Error("The source link does not match the installed version");
+      }
       prefs.close();
       await step("selecting a PDF");
       parent = new Zotero.Item("journalArticle");
@@ -151,30 +175,103 @@ async function runSmoke() {
         () => d.getElementById("codexpdf-codex-model"),
         "model selector",
       );
-      const effort = d.getElementById("codexpdf-codex-effort");
-      log.models = Array.from(model.querySelectorAll("menuitem")).map((el) =>
-        el.getAttribute("value"),
+      function rect(element) {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      }
+      async function press(element) {
+        if (!element) throw Error("Expected a visible control");
+        element.scrollIntoView({ block: "nearest" });
+        await new Promise((resolve) => dlg.requestAnimationFrame(resolve));
+        const { x, y, width, height } = rect(element);
+        const cx = x + width / 2;
+        const cy = y + height / 2;
+        const hit = d.elementFromPoint(cx, cy);
+        if (!width || !height || !element.contains(hit))
+          throw Error(
+            "Control cannot be clicked: " +
+              (element.id || element.value || element.localName),
+          );
+        dlg.windowUtils.sendMouseEvent("mousedown", cx, cy, 0, 1, 0);
+        dlg.windowUtils.sendMouseEvent("mouseup", cx, cy, 0, 1, 0);
+        await Zotero.Promise.delay(35);
+      }
+      function option(key, value) {
+        return Array.from(
+          d.querySelectorAll(
+            "#codexpdf-codex-" + key + "-options input[type=radio]",
+          ),
+        ).find((radio) => radio.value === value);
+      }
+      if (model.localName !== "summary" || model.parentElement.open)
+        throw Error("Expected a collapsed model disclosure");
+      await press(model);
+      if (!model.parentElement.open)
+        throw Error("Model disclosure did not open");
+      log.models = Array.from(
+        d.querySelectorAll("#codexpdf-codex-model-options input"),
+        (input) => input.value,
       );
-      function choose(list, value) {
-        list.value = value;
-        list.dispatchEvent(new dlg.Event("command", { bubbles: true }));
-      }
-      if (log.models.includes(config.model)) choose(model, config.model);
-      else {
-        choose(model, "@custom");
-        const input = d.querySelector("#codexpdf-model-controls input");
-        input.value = config.model;
-        input.dispatchEvent(new dlg.Event("input", { bubbles: true }));
-      }
-      choose(effort, config.effort);
-      const speedControl = d.getElementById("codexpdf-codex-speed");
-      if (speedControl.value !== "default") throw Error("Missing saved speed");
-      choose(speedControl, config.serviceTier);
+      if (!log.models.includes("@default") || !log.models.includes("@custom"))
+        throw Error("Model choices unavailable");
+      await press(option("model", "@default"));
+      const requested =
+        option("model", config.model) || option("model", "@custom");
+      await press(requested);
+      if (!requested.checked || !model.parentElement.open)
+        throw Error("Model choice failed to remain selected and visible");
+      const selectedEffort = option("effort", config.effort);
+      await press(selectedEffort);
+      if (!selectedEffort.checked)
+        throw Error("Could not set reasoning effort");
+      const selectedSpeed = option("speed", config.serviceTier);
+      await press(selectedSpeed);
+      if (!selectedSpeed.checked) throw Error("Could not set speed");
       const glossary = d.getElementById("codexpdf-glossary");
       if (!glossary?.checked) throw Error("Missing saved glossary choice");
-      glossary.click();
+      await press(glossary);
+      const skipReferences = d.getElementById("codexpdf-skip-references");
+      if (!skipReferences || skipReferences.checked)
+        throw Error("References should be translated by default");
+      await press(skipReferences);
+      if (config.uiOnly) {
+        log.layout = {
+          viewport: [dlg.innerWidth, dlg.innerHeight],
+          document: [
+            d.documentElement.scrollWidth,
+            d.documentElement.scrollHeight,
+          ],
+          model: rect(model),
+          modelChoices: rect(d.getElementById("codexpdf-codex-model-options")),
+          selectedModel: rect(requested),
+          effort: rect(selectedEffort),
+          speed: rect(selectedSpeed),
+          confirm: rect(d.getElementById("confirm")),
+        };
+        const snapshot =
+          await dlg.browsingContext.currentWindowGlobal.drawSnapshot(
+            null,
+            1,
+            "white",
+          );
+        const canvas = d.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "canvas",
+        );
+        canvas.width = snapshot.width;
+        canvas.height = snapshot.height;
+        canvas.getContext("2d").drawImage(snapshot, 0, 0);
+        snapshot.close();
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/png"),
+        );
+        await IOUtils.write(
+          PathUtils.join(profile, "confirm-open.png"),
+          new Uint8Array(await blob.arrayBuffer()),
+        );
+      }
       await step("confirming translation");
-      d.getElementById("confirm").click();
+      await press(d.getElementById("confirm"));
     } else {
       parent = Zotero.Items.get(resume.parent);
       source = Zotero.Items.get(resume.source);
@@ -201,6 +298,9 @@ async function runSmoke() {
         config.serviceTier ||
       task.requestConcurrency !== 3 ||
       task.autoExtractGlossary !== false ||
+      task.skipReferences !== true ||
+      Zotero.Prefs.get("extensions.zotero.codexpdf.skipReferences", true) !==
+        true ||
       Zotero.Prefs.get(
         "extensions.zotero.codexpdf.autoExtractGlossary",
         true,
@@ -211,6 +311,16 @@ async function runSmoke() {
     log.serviceTier = task.serviceTier;
     log.requestConcurrency = task.requestConcurrency;
     log.autoExtractGlossary = task.autoExtractGlossary;
+    if (config.uiOnly) {
+      log.selection = {
+        model: task.translateModel,
+        effort: task.reasoningEffort,
+        speed: task.serviceTier,
+      };
+      log.done = true;
+      await step("confirmation controls passed");
+      return;
+    }
     if (resume && task.pdfId !== resume.job)
       throw Error("Recovered a different job");
     if (config.restart && !resume) {

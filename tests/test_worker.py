@@ -1,4 +1,6 @@
+import asyncio
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -127,3 +129,94 @@ class WorkerContract(unittest.TestCase):
             with patch("sys.argv", ["worker", "run", str(job)]), patch.object(worker, "translate") as translate:
                 worker.main()
                 translate.assert_not_called()
+
+
+@unittest.skipUnless(importlib.util.find_spec("pymupdf"), "Requires BabelDOC's PyMuPDF dependency")
+class ReferencesTest(unittest.TestCase):
+    def setUp(self):
+        import pymupdf
+        self.pdf = pymupdf
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = Path(self.tmp.name)
+        self.source = self.directory / "paper.pdf"
+
+    def document(self, pages):
+        with self.pdf.open() as doc:
+            for texts in pages:
+                page = doc.new_page(width=600, height=800)
+                for x, y, text in texts:
+                    font = "china-s" if "文" in text else "helv"
+                    page.insert_text((x, y), text, fontname=font, fontsize=10)
+            doc.save(self.source)
+
+    def run_filter(self):
+        original_hash = hashlib.sha256(self.source.read_bytes()).digest()
+        result = worker.body_before_references(self.source, self.directory)
+        self.assertEqual(hashlib.sha256(self.source.read_bytes()).digest(), original_hash)
+        with self.pdf.open(result) as d:
+            return result, [p.get_text() for p in d]
+
+    def test_drops_heading_page_with_just_running_title_and_following_appendix(self):
+        self.document([[(35, 35, "Running title"), (35, 120, "Body text")],
+                       [(35, 35, "Running title"), (35, 100, "8. BIBLIOGRAPHY:"),
+                        (35, 140, "[1] Author. Journal. 2020.")], [(35, 100, "Appendix")]])
+        _, texts = self.run_filter()
+        self.assertEqual(len(texts), 1)
+        self.assertIn("Body text", texts[0])
+
+    def test_keeps_conclusion_above_chinese_heading_on_same_page(self):
+        self.document([[(35, 110, "Body"), (35, 150, "Conclusion retained"),
+                        (35, 350, "参考文献"), (35, 380, "[1] Entry removed.")]])
+        _, texts = self.run_filter()
+        self.assertEqual(len(texts), 1)
+        self.assertIn("Conclusion retained", texts[0])
+        self.assertNotIn("Entry", texts[0])
+
+    def test_right_column_reference_preserves_left_column_conclusion_below_heading(self):
+        self.document([[(35, 90, "A long left column paragraph of body text."),
+                        (35, 390, "The last left column paragraph should stay."),
+                        (325, 90, "The first right column paragraph stays."),
+                        (325, 150, "VI. References"), (325, 180, "[1] Entry to be removed, published in 2020.")]])
+        _, texts = self.run_filter()
+        self.assertIn("The last left", texts[0])
+        self.assertIn("first right", texts[0])
+        self.assertNotIn("References", texts[0])
+        self.assertNotIn("Entry", texts[0])
+
+    def test_toc_and_inline_mention_leave_original_untouched(self):
+        self.document([[(35, 100, "Table of Contents"), (35, 140, "References"),
+                        (35, 200, "Data from 2020")],
+                       [(35, 100, "Detailed references are in the online supplement."),
+                        (35, 160, "Body continues.")]])
+        result, _ = self.run_filter()
+        self.assertEqual(result, self.source)
+
+    def test_separate_page_number_in_contents_and_heading_without_evidence(self):
+        self.document([[(35, 100, "References"), (470, 100, "19"), (35, 170, "Study 2020")],
+                       [(35, 100, "References"), (35, 170, "Body continues.")]])
+        result, _ = self.run_filter()
+        self.assertEqual(result, self.source)
+
+    def test_worker_passes_scoped_input_to_translator_only_when_requested(self):
+        self.document([[(30, 100, "Body")], [(30, 100, "References"), (30, 150, "[1] Entry 2022")]])
+        seen = []
+
+        async def inspect_input(folder, settings, source):
+            with self.pdf.open(source) as doc:
+                seen.append((source == self.source, len(doc)))
+
+        with patch.object(worker, "translate_source", new=inspect_input):
+            for opts in [{}, {"skipReferences": False}, {"skipReferences": True}]:
+                asyncio.run(worker.translate(self.directory, {"attachmentPath": str(self.source), **opts}))
+        self.assertEqual(seen, [(True, 2), (True, 2), (False, 1)])
+
+    def test_changed_scope_cannot_reuse_completed_full_translation(self):
+        job = self.directory
+        (job / "output").mkdir()
+        (job / "output/dual.pdf").write_bytes(b"placeholder")
+        worker.write_json(job / "request.json", {"skipReferences": True})
+        worker.write_json(job / "status.json", {"state": "ready", "files": {"dual": "dual.pdf"}})
+        with patch("sys.argv", ["worker", "run", str(job)]), patch.object(worker, "translate") as translate:
+            worker.main()
+            translate.assert_awaited_once()

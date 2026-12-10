@@ -1,4 +1,4 @@
-import { config, homepage, version } from "../../package.json";
+import { config, homepage } from "../../package.json";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { showDialog } from "../utils/dialog";
@@ -304,9 +304,7 @@ function bindPrefEvents() {
   }
   doc
     .getElementById(config.addonRef + "-source")
-    ?.addEventListener("command", () =>
-      Zotero.launchURL(`${homepage}/tree/v${version}`),
-    );
+    ?.addEventListener("command", () => Zotero.launchURL(homepage));
   const host = doc.getElementById(config.addonRef + "-model-controls");
   if (host)
     void mountModelControls(host, (model, effort, serviceTier) => {
