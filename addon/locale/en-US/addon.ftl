@@ -46,6 +46,7 @@ confirm-translate-model = Translation model
 confirm-translate-mode = Translation mode
 confirm-target-language = Target language
 confirm-yes = Confirm
+confirm-skip-references = Skip references and all subsequent content
 confirm-glossary = Extract terms first for consistent wording across batches (slower)
 confirm-cancel = Cancel
 

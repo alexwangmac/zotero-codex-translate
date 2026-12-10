@@ -74,8 +74,22 @@ async function runSmoke() {
         () => prefs.document.getElementById("codexpdf-codex-model"),
         "preferences model control",
       );
+      function checkSelectors(doc) {
+        for (const key of ["model", "effort", "speed"]) {
+          const control = doc.getElementById("codexpdf-codex-" + key);
+          if (
+            control?.localName !== "select" ||
+            control.options.length < 2 ||
+            !control.selectedOptions[0]?.textContent.trim() ||
+            !control.getBoundingClientRect().width ||
+            !control.getBoundingClientRect().height
+          )
+            throw Error("Empty or collapsed " + key + " selector");
+        }
+      }
+      checkSelectors(prefs.document);
       custom.value = "@custom";
-      custom.dispatchEvent(new prefs.Event("command", { bubbles: true }));
+      custom.dispatchEvent(new prefs.Event("change", { bubbles: true }));
       const field = prefs.document.querySelector(
         "#codexpdf-model-controls input",
       );
@@ -83,7 +97,7 @@ async function runSmoke() {
       field.dispatchEvent(new prefs.Event("input", { bubbles: true }));
       const strength = prefs.document.getElementById("codexpdf-codex-effort");
       strength.value = "medium";
-      strength.dispatchEvent(new prefs.Event("command", { bubbles: true }));
+      strength.dispatchEvent(new prefs.Event("change", { bubbles: true }));
       if (
         Zotero.Prefs.get("extensions.zotero.codexpdf.reasoningEffort", true) !==
         "medium"
@@ -92,7 +106,7 @@ async function runSmoke() {
       const speed = prefs.document.getElementById("codexpdf-codex-speed");
       if (speed.value !== "@default") throw Error("Unexpected initial speed");
       speed.value = "default";
-      speed.dispatchEvent(new prefs.Event("command", { bubbles: true }));
+      speed.dispatchEvent(new prefs.Event("change", { bubbles: true }));
       if (
         Zotero.Prefs.get("extensions.zotero.codexpdf.serviceTier", true) !==
         "default"
@@ -152,12 +166,11 @@ async function runSmoke() {
         "model selector",
       );
       const effort = d.getElementById("codexpdf-codex-effort");
-      log.models = Array.from(model.querySelectorAll("menuitem")).map((el) =>
-        el.getAttribute("value"),
-      );
+      checkSelectors(d);
+      log.models = Array.from(model.options, (option) => option.value);
       function choose(list, value) {
         list.value = value;
-        list.dispatchEvent(new dlg.Event("command", { bubbles: true }));
+        list.dispatchEvent(new dlg.Event("change", { bubbles: true }));
       }
       if (log.models.includes(config.model)) choose(model, config.model);
       else {
@@ -173,6 +186,10 @@ async function runSmoke() {
       const glossary = d.getElementById("codexpdf-glossary");
       if (!glossary?.checked) throw Error("Missing saved glossary choice");
       glossary.click();
+      const skipReferences = d.getElementById("codexpdf-skip-references");
+      if (!skipReferences || skipReferences.checked)
+        throw Error("References should be translated by default");
+      skipReferences.click();
       await step("confirming translation");
       d.getElementById("confirm").click();
     } else {
@@ -201,6 +218,9 @@ async function runSmoke() {
         config.serviceTier ||
       task.requestConcurrency !== 3 ||
       task.autoExtractGlossary !== false ||
+      task.skipReferences !== true ||
+      Zotero.Prefs.get("extensions.zotero.codexpdf.skipReferences", true) !==
+        true ||
       Zotero.Prefs.get(
         "extensions.zotero.codexpdf.autoExtractGlossary",
         true,

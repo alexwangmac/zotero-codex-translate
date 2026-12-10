@@ -45,6 +45,7 @@ confirm-enable-ocr-workaround-description = 当您的扫描/图片版 PDF 文件
 confirm-translate-model = 翻译模型
 confirm-translate-mode = 翻译模式
 confirm-target-language = 目标语言
+confirm-skip-references = 跳过参考文献及后续内容
 confirm-glossary = 翻译前提取术语，统一跨段译名（较慢）
 confirm-yes = 确认
 confirm-cancel = 取消

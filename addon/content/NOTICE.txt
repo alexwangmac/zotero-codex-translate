@@ -38,7 +38,7 @@ Each tagged release supplies the XPI and corresponding-source archive at
 the same location. The archive includes the plugin sources, build scripts,
 lockfile and the source for the bundled toolkit. See CONTRIBUTING.md.
 https://github.com/Cennyk-learner/zotero-codex-translate/releases
-The plugin settings include a link to the source tag for the installed version.
+The plugin settings include a link to the source repository.
 
 External runtime components
 BabelDOC 0.8.1 is installed separately. Its distribution declares AGPL-3.0.
@@ -51,3 +51,8 @@ https://developers.openai.com/codex/cli/
 The original sample text and preview in docs/example are project-authored
 test materials. Product names identify their projects and interoperability.
 The maintainers of this repository are responsible for this distribution.
+
+Local modifications, 2026-12-10
+This personal build adds optional reference-section detection before
+translation and updates the model, reasoning effort and speed selectors.
+It is supplied with its matching source archive.

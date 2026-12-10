@@ -2,7 +2,7 @@
 
 Translate an entire research paper in **Zotero** with your **local Codex CLI**. The default PDF places the original page on the left and the Simplified Chinese translation on the right. Choose a model, reasoning effort and speed for each job, then read the resulting attachment inside Zotero.
 
-[**Download the Zotero plugin (.xpi)**](https://github.com/Cennyk-learner/zotero-codex-translate/releases/latest/download/zotero-codex-translate.xpi) · [Releases and source code](https://github.com/Cennyk-learner/zotero-codex-translate/releases) · [中文指南](README.md)
+[Build the XPI for this branch](CONTRIBUTING.md) · [Upstream releases](https://github.com/Cennyk-learner/zotero-codex-translate/releases) · [中文指南](README.md)
 
 ![Actual bilingual PDF output with an English passage about a bicycle on the left and its Chinese translation on the right.](docs/example/bilingual-preview.png)
 
@@ -10,7 +10,7 @@ _The preview shows two cropped excerpts from the same translated PDF. Try the on
 
 ## Install
 
-1. Download the **.xpi** above. In Zotero, go to **Tools → Plugins**, open the gear menu, choose **Install Plugin From File**, and select the downloaded file.
+1. Build the **.xpi** for this branch. In Zotero, go to **Tools → Plugins**, open the gear menu, choose **Install Plugin From File**, and select the downloaded file.
 2. Install **Codex CLI** and **uv** on the same computer. Sign in to Codex with the account you want to use. [Codex CLI setup](https://developers.openai.com/codex/cli/) · [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 3. Open **Settings → Bilingual PDF Translate**, choose a model and reasoning effort, and click **Test selected model**. A successful test shows the CLI and BabelDOC versions and a short translation.
 
@@ -21,6 +21,8 @@ Tested on Windows with **Zotero 10.0.10**. The manifest targets Zotero 7.0 throu
 1. In your Zotero library, right-click a **PDF attachment** and choose **Translate PDF with Codex**. If an item has multiple PDFs, select the individual attachment to translate just that file.
 2. Choose the target language, **Bilingual mode**, **Codex model**, **Reasoning effort** and **Speed**, then confirm. **Use Codex default** follows the corresponding CLI setting.
 3. Zotero opens the new attachment when the translation finishes. Existing annotations remain available on the original PDF. To see progress, retry a failed job or reopen the result, go to **View → View Codex PDF translation tasks**.
+
+Select **Skip references and all subsequent content** in the translation dialog to translate the body only. The plugin looks for a reference heading and citation entries locally. If detection is inconclusive, it keeps the whole document. You can also set your preference in Settings.
 
 | If you want to…                                                    | Use this option                                                                 |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |

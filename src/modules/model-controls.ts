@@ -52,31 +52,28 @@ export async function mountModelControls(
     row.style.cssText = "display:flex;align-items:center;gap:10px;margin:6px 0";
     const label = doc.createElementNS(html, "label");
     label.textContent = getString(labelKey);
-    const list = doc.createXULElement("menulist") as XUL.MenuList;
+    const list = doc.createElementNS(html, "select") as HTMLSelectElement;
     list.id = addon.data.config.addonRef + "-" + labelKey;
     list.setAttribute("aria-label", label.textContent);
-    list.setAttribute("native", "true");
     list.style.minWidth = "180px";
     label.setAttribute("for", list.id);
-    const popup = doc.createXULElement("menupopup");
-    list.appendChild(popup);
     row.append(label, list);
     host.appendChild(row);
-    return { list, popup, row };
+    return { list, row };
   }
-  function option(popup: Element, value: string, label: string) {
-    const item = doc.createXULElement("menuitem");
-    item.setAttribute("value", value);
-    item.setAttribute("label", label);
-    popup.appendChild(item);
+  function option(list: HTMLSelectElement, value: string, label: string) {
+    const item = doc.createElementNS(html, "option") as HTMLOptionElement;
+    item.value = value;
+    item.textContent = label;
+    list.appendChild(item);
   }
   host.replaceChildren();
   const models = menu("codex-model");
   const useDefault = "@default",
     custom = "@custom";
-  option(models.popup, useDefault, standard);
-  for (const { slug } of catalog) option(models.popup, slug, slug);
-  option(models.popup, custom, getString("codex-custom"));
+  option(models.list, useDefault, standard);
+  for (const { slug } of catalog) option(models.list, slug, slug);
+  option(models.list, custom, getString("codex-custom"));
   const input = doc.createElementNS(html, "input") as HTMLInputElement;
   input.type = "text";
   input.setAttribute("aria-label", getString("codex-custom"));
@@ -92,23 +89,23 @@ export async function mountModelControls(
   input.value = input.hidden ? "" : model;
   const efforts = menu("codex-effort");
   const speed = menu("codex-speed");
-  option(speed.popup, useDefault, standard);
-  option(speed.popup, "default", getString("codex-speed-standard"));
-  option(speed.popup, "fast", getString("codex-speed-fast"));
+  option(speed.list, useDefault, standard);
+  option(speed.list, "default", getString("codex-speed-standard"));
+  option(speed.list, "fast", getString("codex-speed-fast"));
   speed.list.value = serviceTier || useDefault;
   function refreshEfforts() {
     const allowed = catalog
       .find((m) => m.slug === model)
       ?.supported_reasoning_levels?.map((e) => e.effort);
     const choices = allowed?.length ? allowed : fallbackEfforts;
-    efforts.popup.replaceChildren();
-    option(efforts.popup, useDefault, standard);
-    for (const value of choices) option(efforts.popup, value, value);
+    efforts.list.replaceChildren();
+    option(efforts.list, useDefault, standard);
+    for (const value of choices) option(efforts.list, value, value);
     if (!choices.includes(effort)) effort = "";
     efforts.list.value = effort || useDefault;
   }
   refreshEfforts();
-  models.list.addEventListener("command", () => {
+  models.list.addEventListener("change", () => {
     const selected = models.list.value;
     input.hidden = selected !== custom;
     model =
@@ -126,11 +123,11 @@ export async function mountModelControls(
     refreshEfforts();
     changed(model, effort, serviceTier);
   });
-  efforts.list.addEventListener("command", () => {
+  efforts.list.addEventListener("change", () => {
     effort = efforts.list.value === useDefault ? "" : efforts.list.value;
     changed(model, effort, serviceTier);
   });
-  speed.list.addEventListener("command", () => {
+  speed.list.addEventListener("change", () => {
     serviceTier = speed.list.value === useDefault ? "" : speed.list.value;
     changed(model, effort, serviceTier);
   });

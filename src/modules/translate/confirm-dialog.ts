@@ -22,6 +22,7 @@ export async function showConfirmationDialog(
     reasoningEffort: string;
     serviceTier: string;
     autoExtractGlossary: boolean;
+    skipReferences: boolean;
   };
 }> {
   const dialogData: { [key: string | number]: any } = {
@@ -31,6 +32,7 @@ export async function showConfirmationDialog(
     reasoningEffort: getPref("reasoningEffort"),
     serviceTier: getPref("serviceTier"),
     autoExtractGlossary: getPref("autoExtractGlossary"),
+    skipReferences: getPref("skipReferences"),
   };
   const articleTitle =
     articleInfo?.title || getString("confirm-article-unknown");
@@ -211,6 +213,27 @@ export async function showConfirmationDialog(
         },
       ],
     })
+    .addCell(8, 0, {
+      tag: "label",
+      namespace: "html",
+      children: [
+        {
+          tag: "input",
+          namespace: "html",
+          id: "codexpdf-skip-references",
+          attributes: {
+            type: "checkbox",
+            "data-bind": "skipReferences",
+            "data-prop": "checked",
+          },
+        },
+        {
+          tag: "span",
+          namespace: "html",
+          properties: { textContent: getString("confirm-skip-references") },
+        },
+      ],
+    })
     .addButton(getString("confirm-yes"), "confirm")
     .addButton(getString("confirm-cancel"), "cancel")
     .setDialogData(dialogData)
@@ -239,6 +262,7 @@ export async function showConfirmationDialog(
       setPref("reasoningEffort", dialogData.reasoningEffort);
       setPref("serviceTier", dialogData.serviceTier);
       setPref("autoExtractGlossary", dialogData.autoExtractGlossary);
+      setPref("skipReferences", dialogData.skipReferences);
       return {
         action: "confirm",
         data: dialogData as {
@@ -248,6 +272,7 @@ export async function showConfirmationDialog(
           reasoningEffort: string;
           serviceTier: string;
           autoExtractGlossary: boolean;
+          skipReferences: boolean;
         },
       };
     } else {
