@@ -37,98 +37,177 @@ async function readModels(): Promise<Model[]> {
   }
 }
 
+type Choice = readonly [value: string, label: string];
+
 export async function mountModelControls(
   host: Element,
   changed: (model: string, effort: string, serviceTier: string) => void,
+  { inline = false } = {},
 ) {
   const doc = host.ownerDocument!;
   const catalog = await readModels();
   let model = getPref("translateModel") || "";
   let effort = getPref("reasoningEffort") || "";
   let serviceTier = getPref("serviceTier") || "";
-  const standard = getString("codex-default");
-  function menu(labelKey: string) {
-    const row = doc.createElementNS(html, "div") as HTMLDivElement;
-    row.style.cssText = "display:flex;align-items:center;gap:10px;margin:6px 0";
-    const label = doc.createElementNS(html, "label");
-    label.textContent = getString(labelKey);
-    const list = doc.createElementNS(html, "select") as HTMLSelectElement;
-    list.id = addon.data.config.addonRef + "-" + labelKey;
-    list.setAttribute("aria-label", label.textContent);
-    list.style.minWidth = "180px";
-    label.setAttribute("for", list.id);
-    row.append(label, list);
+  const useDefault = "@default";
+  const custom = "@custom";
+  const defaultChoice: Choice = [useDefault, getString("codex-default")];
+  const customLabel = getString("codex-custom");
+  function element<K extends keyof HTMLElementTagNameMap>(tag: K) {
+    return doc.createElementNS(html, tag) as HTMLElementTagNameMap[K];
+  }
+
+  function choiceGroup(key: string, onChange: (value: string) => void) {
+    const id = addon.data.config.addonRef + "-" + key;
+    const title = getString(key);
+    const row = element("div");
+    const label = element("label");
+    label.textContent = title;
+    row.style.margin = "6px 0";
+    row.appendChild(label);
     host.appendChild(row);
-    return { list, row };
+
+    if (!inline) {
+      row.style.cssText += ";display:flex;align-items:center;gap:10px";
+      const select = element("select");
+      select.id = id;
+      select.style.minWidth = "180px";
+      label.htmlFor = id;
+      row.appendChild(select);
+      select.addEventListener("change", () => onChange(select.value));
+      return {
+        row,
+        populate(choices: Choice[], current: string) {
+          select.replaceChildren();
+          for (const [value, text] of choices) {
+            const option = element("option");
+            option.value = value;
+            option.textContent = text;
+            select.appendChild(option);
+          }
+          select.value = current;
+        },
+      };
+    }
+
+    const group = element("div");
+    group.id = id + "-options";
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", title);
+    group.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 10px";
+    let summary: HTMLElement | undefined;
+    if (key === "codex-model") {
+      const details = element("details");
+      summary = element("summary");
+      summary.id = id;
+      summary.style.cssText =
+        "display:list-item;cursor:pointer;padding:4px 8px;border:1px solid var(--fill-tertiary, currentColor);border-radius:4px";
+      summary.setAttribute("aria-labelledby", id + "-label " + id);
+      group.style.cssText =
+        "display:flex;flex-direction:column;max-height:9em;overflow:auto;padding:4px 8px;gap:3px";
+      details.append(summary, group);
+      row.appendChild(details);
+    } else {
+      row.appendChild(group);
+    }
+    label.id = id + "-label";
+    label.style.display = "block";
+    return {
+      row,
+      populate(choices: Choice[], current: string) {
+        group.replaceChildren();
+        for (const [value, text] of choices) {
+          const caption = element("label");
+          caption.style.cssText =
+            "display:inline-flex;align-items:center;gap:4px;cursor:pointer";
+          const radio = element("input");
+          radio.type = "radio";
+          radio.name = id;
+          radio.value = value;
+          radio.checked = value === current;
+          radio.style.cssText = "appearance:auto;margin:0";
+          caption.append(radio, doc.createTextNode(text));
+          group.appendChild(caption);
+          if (summary && radio.checked) summary.textContent = text;
+          radio.addEventListener("change", () => {
+            if (radio.checked) {
+              if (summary) summary.textContent = text;
+              onChange(value);
+            }
+          });
+        }
+      },
+    };
   }
-  function option(list: HTMLSelectElement, value: string, label: string) {
-    const item = doc.createElementNS(html, "option") as HTMLOptionElement;
-    item.value = value;
-    item.textContent = label;
-    list.appendChild(item);
-  }
+
   host.replaceChildren();
-  const models = menu("codex-model");
-  const useDefault = "@default",
-    custom = "@custom";
-  option(models.list, useDefault, standard);
-  for (const { slug } of catalog) option(models.list, slug, slug);
-  option(models.list, custom, getString("codex-custom"));
-  const input = doc.createElementNS(html, "input") as HTMLInputElement;
+  const input = element("input");
+  input.id = addon.data.config.addonRef + "-codex-model-custom";
   input.type = "text";
-  input.setAttribute("aria-label", getString("codex-custom"));
-  input.placeholder = getString("codex-custom");
+  input.setAttribute("aria-label", customLabel);
+  input.placeholder = customLabel;
   input.style.width = "180px";
-  models.row.after(input);
-  models.list.value = !model
-    ? useDefault
-    : catalog.some((m) => m.slug === model)
-      ? model
-      : custom;
-  input.hidden = models.list.value !== custom;
-  input.value = input.hidden ? "" : model;
-  const efforts = menu("codex-effort");
-  const speed = menu("codex-speed");
-  option(speed.list, useDefault, standard);
-  option(speed.list, "default", getString("codex-speed-standard"));
-  option(speed.list, "fast", getString("codex-speed-fast"));
-  speed.list.value = serviceTier || useDefault;
-  function refreshEfforts() {
-    const allowed = catalog
-      .find((m) => m.slug === model)
-      ?.supported_reasoning_levels?.map((e) => e.effort);
-    const choices = allowed?.length ? allowed : fallbackEfforts;
-    efforts.list.replaceChildren();
-    option(efforts.list, useDefault, standard);
-    for (const value of choices) option(efforts.list, value, value);
-    if (!choices.includes(effort)) effort = "";
-    efforts.list.value = effort || useDefault;
-  }
-  refreshEfforts();
-  models.list.addEventListener("change", () => {
-    const selected = models.list.value;
+
+  const models = choiceGroup("codex-model", (selected) => {
     input.hidden = selected !== custom;
+    if (selected === custom) input.focus();
     model =
       selected === custom
         ? input.value.trim()
         : selected === useDefault
           ? ""
           : selected;
-    if (!input.hidden) input.focus();
     refreshEfforts();
     changed(model, effort, serviceTier);
   });
+  const modelChoice = !model
+    ? useDefault
+    : catalog.some((m) => m.slug === model)
+      ? model
+      : custom;
+  models.populate(
+    [
+      defaultChoice,
+      ...catalog.map(({ slug }): Choice => [slug, slug]),
+      [custom, customLabel],
+    ],
+    modelChoice,
+  );
+  models.row.after(input);
+  input.hidden = modelChoice !== custom;
+  input.value = input.hidden ? "" : model;
   input.addEventListener("input", () => {
     model = input.value.trim();
     refreshEfforts();
     changed(model, effort, serviceTier);
   });
-  efforts.list.addEventListener("change", () => {
-    effort = efforts.list.value === useDefault ? "" : efforts.list.value;
+
+  const efforts = choiceGroup("codex-effort", (selected) => {
+    effort = selected === useDefault ? "" : selected;
     changed(model, effort, serviceTier);
   });
-  speed.list.addEventListener("change", () => {
-    serviceTier = speed.list.value === useDefault ? "" : speed.list.value;
+  const speed = choiceGroup("codex-speed", (selected) => {
+    serviceTier = selected === useDefault ? "" : selected;
     changed(model, effort, serviceTier);
   });
+  speed.populate(
+    [
+      defaultChoice,
+      ["default", getString("codex-speed-standard")],
+      ["fast", getString("codex-speed-fast")],
+    ],
+    serviceTier || useDefault,
+  );
+  function refreshEfforts() {
+    const allowed = catalog
+      .find((m) => m.slug === model)
+      ?.supported_reasoning_levels?.map((e) => e.effort);
+    const choices = allowed?.length ? allowed : fallbackEfforts;
+    if (!choices.includes(effort)) effort = "";
+    efforts.populate(
+      [defaultChoice, ...choices.map((value): Choice => [value, value])],
+      effort || useDefault,
+    );
+  }
+  refreshEfforts();
 }

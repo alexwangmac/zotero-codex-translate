@@ -10,7 +10,7 @@
   "bugs": {
     "url": "https://github.com/alexwangmac/zotero-codex-translate/issues"
   },
-  "version": "0.1.4-local.1",
+  "version": "0.1.4-local.2",
   "description": "Translate Zotero PDFs with the local Codex CLI and BabelDOC.",
   "keywords": [
     "zotero",

@@ -24,12 +24,12 @@ Tested on Windows with **Zotero 10.0.10**. The manifest targets Zotero 7.0 throu
 
 Select **Skip references and all subsequent content** in the translation dialog to translate the body only. The plugin looks for a reference heading and citation entries locally. If detection is inconclusive, it keeps the whole document. You can also set your preference in Settings.
 
-| If you want to…                                                    | Use this option                                                                 |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Reverse the two columns or alternate original and translated pages | Change the bilingual layout in settings                                         |
-| Save both a bilingual and a translated-only PDF                    | Choose **Bilingual mode & Translation only** in the confirmation window         |
-| Use a custom model                                                 | Choose **Enter a model ID**. Known models show their supported reasoning levels |
-| Open common actions from the keyboard                              | `Ctrl+Shift+B` translates and `Ctrl+Shift+H` opens tasks. On macOS, use `Cmd`   |
+| If you want to…                                                    | Use this option                                                               |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Reverse the two columns or alternate original and translated pages | Change the bilingual layout in settings                                       |
+| Save both a bilingual and a translated-only PDF                    | Choose **Bilingual mode & Translation only** in the confirmation window       |
+| Use a custom model                                                 | Click the current model to expand the list, then choose **Enter a model ID**  |
+| Open common actions from the keyboard                              | `Ctrl+Shift+B` translates and `Ctrl+Shift+H` opens tasks. On macOS, use `Cmd` |
 
 ## Troubleshooting and data use
 
